@@ -25,13 +25,19 @@ p{color:var(--mut)}
 .btn.f{background:var(--ac)}
 .note{font-size:13px;color:var(--mut);border-left:3px solid var(--line);padding-left:14px;margin-top:20px}
 footer{max-width:1000px;margin:0 auto;padding:40px 24px;color:var(--mut);font-size:13px}
+
+.viz{width:100%;height:460px;border:1px solid var(--line);border-radius:14px;background:radial-gradient(circle at 50% 40%,#171c2e,#0b0d12 70%);overflow:hidden;margin-top:20px}
+.viz canvas{display:block}
+.ctl{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:20px;color:var(--mut);font-size:14px}
+.ctl input{accent-color:var(--ac);width:220px}
+.ctl b{color:var(--tx)}
 </style>
 </head>
 <body>
 <nav>
 <b>TELEOLOGY</b>
 <a href="#overview">Overview</a><a href="#acquisition">Proposition</a><a href="#business">Business</a>
-<a href="#assets">Assets</a><a href="#scope">Scope</a><a href="#technology">Technology</a>
+<a href="#assets">Assets</a><a href="#scope">Scope</a><a href="#simulation">Simulation</a><a href="#technology">Technology</a>
 <a href="#financials">Financials</a><a href="#process">Process</a><a href="#inquiry">Inquiry</a>
 </nav>
 
@@ -93,6 +99,22 @@ footer{max-width:1000px;margin:0 auto;padding:40px 24px;color:var(--mut);font-si
 </div>
 </section>
 
+<section id="simulation">
+<div class="eyebrow">Interactive Visualization</div>
+<h2>Infinitely recursive universes</h2>
+<p>Every universe on Teleology can contain further universes, each with its own games and prediction markets. The two scenes below illustrate the concept. Drag to rotate.</p>
+
+<h3 style="margin-top:32px">Recursive Universe Explorer</h3>
+<div class="ctl"><label>Recursion depth: <b id="dl">3</b> &middot; <b id="nc">40</b> universes</label><input id="depth" type="range" min="1" max="4" value="3"></div>
+<div class="viz" id="v1"></div>
+
+<h3 style="margin-top:40px">Infinite Descent</h3>
+<p>A continuous dive through nested universes. Every level contains a smaller copy of the whole.</p>
+<div class="viz" id="v2"></div>
+
+<p class="note">Conceptual illustration of the recursive-universe architecture. It does not render live on-chain data.</p>
+</section>
+
 <section id="technology">
 <div class="eyebrow">05 / Technology</div>
 <h2>Technology infrastructure</h2>
@@ -130,5 +152,112 @@ footer{max-width:1000px;margin:0 auto;padding:40px 24px;color:var(--mut);font-si
 </section>
 
 <footer>TELEOLOGY · Public Acquisition Presentation · Subject to Due Diligence<br>© 2026 Teleology. All rights reserved.</footer>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+const COLORS=[0x7c5cff,0x37d5d6,0xff6bb5,0xffc857,0x6dff9c];
+const geo=new THREE.IcosahedronGeometry(1,1);
+const coreGeo=new THREE.SphereGeometry(0.07,12,12);
+
+function setup(el,camZ){
+  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  renderer.setSize(el.clientWidth,el.clientHeight);
+  el.appendChild(renderer.domElement);
+  const scene=new THREE.Scene();
+  const camera=new THREE.PerspectiveCamera(50,el.clientWidth/el.clientHeight,0.01,100);
+  camera.position.set(0,0.8,camZ);
+  const controls=new OrbitControls(camera,renderer.domElement);
+  controls.enableDamping=true;controls.enablePan=false;controls.enableZoom=false;
+  window.addEventListener('resize',()=>{
+    renderer.setSize(el.clientWidth,el.clientHeight);
+    camera.aspect=el.clientWidth/el.clientHeight;
+    camera.updateProjectionMatrix();
+  });
+  return {renderer,scene,camera,controls};
+}
+
+/* ---------- Scene 1: Recursive Universe Explorer ---------- */
+const A=setup(document.getElementById('v1'),5);
+let root=null,orbiters=[];
+
+function node(level){
+  const g=new THREE.Group();
+  const col=COLORS[level%COLORS.length];
+  const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:col,wireframe:true,transparent:true,opacity:Math.max(0.3,0.9-level*0.15)}));
+  const c=new THREE.Mesh(coreGeo,new THREE.MeshBasicMaterial({color:col}));
+  g.add(m,c);g.userData.m=m;
+  return g;
+}
+function grow(parent,level,depth){
+  if(level>=depth)return;
+  for(let i=0;i<3;i++){
+    const ch=node(level+1);
+    ch.scale.setScalar(0.38);
+    parent.add(ch);
+    orbiters.push({g:ch,a:i*2.094+level,r:0.55,s:(level%2?-1:1)*(0.35+level*0.12)});
+    grow(ch,level+1,depth);
+  }
+}
+function build(depth){
+  if(root){
+    A.scene.remove(root);
+    root.traverse(o=>{if(o.material)o.material.dispose();});
+  }
+  orbiters=[];
+  root=node(0);
+  A.scene.add(root);
+  grow(root,0,depth);
+  document.getElementById('dl').textContent=depth;
+  document.getElementById('nc').textContent=(Math.pow(3,depth+1)-1)/2;
+}
+build(3);
+document.getElementById('depth').addEventListener('input',e=>build(+e.target.value));
+
+A.renderer.setAnimationLoop(t=>{
+  const time=t/1000;
+  for(const o of orbiters){
+    const a=o.a+time*o.s;
+    o.g.position.set(Math.cos(a)*o.r,Math.sin(a*1.3+o.a)*0.15,Math.sin(a)*o.r);
+    o.g.userData.m.rotation.y=time*0.3;
+  }
+  root.userData.m.rotation.y=time*0.15;
+  A.controls.update();
+  A.renderer.render(A.scene,A.camera);
+});
+
+/* ---------- Scene 2: Infinite Descent ---------- */
+const B=setup(document.getElementById('v2'),4.6);
+const N=9,shells=[];
+for(let i=0;i<N;i++){
+  const mat=new THREE.MeshBasicMaterial({wireframe:true,transparent:true});
+  const mesh=new THREE.Mesh(geo,mat);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(1,0.012,8,96),new THREE.MeshBasicMaterial({transparent:true}));
+  ring.rotation.x=Math.PI/2.4;
+  mesh.add(ring);
+  B.scene.add(mesh);
+  shells.push({mesh,mat,ringMat:ring.material});
+}
+B.renderer.setAnimationLoop(t=>{
+  const time=t/1000;
+  const T=(time*0.22)%1;
+  shells.forEach((sh,i)=>{
+    const d=i-T;
+    sh.mesh.scale.setScalar(Math.pow(0.5,d));
+    sh.mesh.rotation.y=d*0.7+time*0.2;
+    sh.mesh.rotation.x=d*0.35;
+    const col=new THREE.Color().setHSL((((d*0.09)%1)+1)%1,0.8,0.65);
+    sh.mat.color.copy(col);sh.ringMat.color.copy(col);
+    let op=1;
+    if(i===0)op=1-T;
+    if(i===N-1)op=T;
+    sh.mat.opacity=0.8*op;sh.ringMat.opacity=op;
+  });
+  B.controls.update();
+  B.renderer.render(B.scene,B.camera);
+});
+</script>
 </body>
 </html>
